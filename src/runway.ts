@@ -146,6 +146,7 @@ export class RunwaySection extends HTMLElement {
   private revealObserver: IntersectionObserver | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private resizeDebounce: number | null = null;
+  private measureRaf: number | null = null;
   private reducedQuery: MediaQueryList | null = null;
 
   // Bound listeners
@@ -334,7 +335,13 @@ export class RunwaySection extends HTMLElement {
     }
 
     if ('ResizeObserver' in window) {
-      this.resizeObserver = new ResizeObserver(() => this.measure());
+      this.resizeObserver = new ResizeObserver(() => {
+        if (this.measureRaf !== null) return;
+        this.measureRaf = requestAnimationFrame(() => {
+          this.measureRaf = null;
+          this.measure();
+        });
+      });
       this.resizeObserver.observe(this.stage);
     }
 
@@ -356,6 +363,10 @@ export class RunwaySection extends HTMLElement {
     if (this.lbTimer !== null) window.clearTimeout(this.lbTimer);
     if (this.wheelLockTimer !== null) window.clearTimeout(this.wheelLockTimer);
     if (this.resizeDebounce !== null) window.clearTimeout(this.resizeDebounce);
+    if (this.measureRaf !== null) {
+      cancelAnimationFrame(this.measureRaf);
+      this.measureRaf = null;
+    }
 
     this.visObserver?.disconnect();
     this.revealObserver?.disconnect();
@@ -477,23 +488,29 @@ export class RunwaySection extends HTMLElement {
       });
       frameH = Math.max(380, Math.round(vh - headerH));
     }
-    this.style.setProperty('--rw-frame-h', `${frameH}px`);
+    const setVar = (el: HTMLElement, name: string, val: string) => {
+      if (el.style.getPropertyValue(name) !== val) {
+        el.style.setProperty(name, val);
+      }
+    };
+
+    setVar(this, '--rw-frame-h', `${frameH}px`);
 
     const rect = this.stage.getBoundingClientRect();
     this.W = Math.max(1, rect.width);
     this.H = Math.max(1, rect.height);
 
     this.fs = this.mode === 'ring' ? 1.08 : 1;
-    this.stage.style.setProperty('--rw-fs', String(this.fs));
+    setVar(this.stage, '--rw-fs', String(this.fs));
 
     const modelH = computeModelHeight(this.H, this.mode, this.isPhone);
-    this.stage.style.setProperty('--rw-model-h', `${modelH}px`);
+    setVar(this.stage, '--rw-model-h', `${modelH}px`);
 
     const hx = this.mode === 'ring' ? 0.5 * this.W : CLASSIC_PHONE.ax * this.W;
     const hy = this.mode === 'ring' ? 34 : CLASSIC_PHONE.ay;
-    this.stage.style.setProperty('--rw-hx', `${hx}px`);
-    this.stage.style.setProperty('--rw-hy', `${hy}px`);
-    this.style.setProperty('--rw-ax', `${((hx / this.W) * 100).toFixed(2)}%`);
+    setVar(this.stage, '--rw-hx', `${hx}px`);
+    setVar(this.stage, '--rw-hy', `${hy}px`);
+    setVar(this, '--rw-ax', `${((hx / this.W) * 100).toFixed(2)}%`);
 
     if (this.mode === 'ring') {
       this.unit = Math.max(this.isPhone ? 90 : 120, 0.3 * this.W);
